@@ -1,217 +1,138 @@
-# Robotics Summer Project 2026-27 
+# Pixhawk Delivery Drone
 
-# Project Overview
+A quadcopter that picks up a parcel, flies it to another place and drops it off on its own. It uses a Pixhawk running PX4, ROS 2 for the missions, and a soft gripper inspired by a fish's fin.
 
-### Aim of the project:
-We aim to build **Pixhawk Based Delivery Drone** that can carry a package from one place to another.
+Robotics Summer Project 2026-27
 
-### Drone's Gripper:
-The drone will use a smart robotic gripper inspired by a **fish's fin**. When it grabs a package, it bends perfectly around it so it never drops it.
+| The drone | The gripper | Simulation model |
+|---|---|---|
+| <img src="media/images/pixhawk_2.jpeg" height="200" alt="The assembled quadcopter"> | <img src="media/images/gripper_1.jpeg" height="200" alt="Two flexible gripper fingers under the drone"> | <img src="media/images/simulation_1.png" height="200" alt="3D model of the drone"> |
 
-### Flight Control:
-* **First:** We fly it manually using a remote controller.
-* **Next:** We fly it autonomously via ROS
+Videos: [drone flight](media/videos/drone_flight.mp4) · [parcel handling 1](media/videos/parcel_handling_1.mp4) · [parcel handling 2](media/videos/parcel_handling_2.mp4) · [gripper simulation](media/videos/gripper_simulation.mp4)
 
-### Computer Testing (Simulation):
-Before building the real drone, we test it on **Gazebo** with **PX4** firmware. This helps us make sure the drone and the package stay 100% safe from crashes, wind, and accidents.
+## What is where
 
-# Goals
+| Folder | Contents |
+|---|---|
+| [ros2_ws/src/delivery_drone](ros2_ws/src/delivery_drone) | The autonomous missions, their launch files and settings |
+| [ros2_ws/src/delivery_drone_cpp](ros2_ws/src/delivery_drone_cpp) | C++ tests for arming, altitude hold and the gripper |
+| [mavlink_tools](mavlink_tools) | GPS mission with precision landing, and an altitude test, without ROS |
+| [vision](vision) | Camera calibration and ArUco marker detection |
+| [simulation](simulation) | Gazebo drone models and setup scripts |
+| [docs](docs) | Setup guides |
+| [archive](archive) | Older versions of the scripts, for reference only |
 
-* Assembly and hardware setup completion
-* Simulate the default iris quadcoptor on Gazebo
-* Working gripper attached to the drone with a suitable stand
-* Autonomous flight of pixhawk based delivery drone
+## Quick start in simulation
 
-# Hardware Setup And Calibration
+Set up PX4 and Gazebo ([guide](docs/simulation.md)) and ROS 2 Humble with MAVROS ([guide](docs/ros2.md)) first. Then build the packages:
 
-The softwares required:
-* QGroundControl
-* PX4 firmware
+```bash
+cd ros2_ws
+source /opt/ros/humble/setup.bash
+rosdep install --from-paths src --ignore-src -r -y
+colcon build
+source install/setup.bash
+```
 
-We follow Qgroundcontrol installation for installation of ground station.
+Start the simulator:
 
-Then we installed the PX4 firmware in pixhawk from firmware install section of Qgroundcontrol.
+```bash
+ros2 launch delivery_drone px4_sitl.launch.py
+```
 
-### Vehicle Configuration
+In a second terminal, run a mission. In every new terminal, first run `source ros2_ws/install/setup.bash`.
 
-We used almost all standard default PX4 parameters ensuring full operational awareness, robust failsafes, and GPS guided autonomous flight required for delivery operations.
+```bash
+ros2 launch delivery_drone pick_and_place.launch.py auto_arm:=true simulation:=true
+```
 
-### Flight Mode & Radio Configuration
+## Missions
 
-In the Radio Configuration, we calibrated the Radio Controller as per the instructions given.
+Each launch file also starts MAVROS. If MAVROS is already running, add `start_mavros:=false`.
 
-And in the Flight Modes Configuration,we mapped the modes to a physical 3 position switch on the RC transmitter assigned to **Channel 5** in the following manner:
-* **Switch Position UP-** Stabilized Mode
-* **Switch Position MIDDLE-** Altitude Hold Mode
-* **Switch Position DOWN-** Land Mode
+| Launch file in `delivery_drone` | What it does |
+|---|---|
+| `pick_and_place.launch.py` | Picks up a parcel, delivers it and returns home to hover |
+| `waypoint_mission.launch.py` | Flies a fixed list of waypoints, then lands |
+| `dynamic_waypoints.launch.py` | Hovers and flies to waypoints you send while it runs |
+| `global_waypoints.launch.py` | The same, with GPS positions |
+| `aruco_spiral_search.launch.py` | Flies a spiral over the expected marker position, then lands. It does not detect the marker yet |
+| `mavros.launch.py` | Starts only MAVROS |
+| `px4_sitl.launch.py` | Starts the PX4 simulator |
 
-### Sensors Configuration
+Add `--show-args` to any launch command to see its options. Speeds, altitudes and waypoints are in [missions.yaml](ros2_ws/src/delivery_drone/config/missions.yaml).
 
-In the Sensors Configuration, we performe the following calibrations:
-* **Compass**
-* **Accelerometer**
-* **Gyroscope**
-* **Level Horizon**
-* **Orientations**
+**Coordinates** are metres from the takeoff point: x is east, y is north and z is up.
 
-### Power Settings
+### Commands while a mission runs
 
-In the Power Tab, we connect to the USB Cable, and perform the ESC Caliberation by connecting and disconnecting the battery as per the instructions given.
+```bash
+# Pick and place: choose the first job at launch
+ros2 launch delivery_drone pick_and_place.launch.py pick_x:=2.0 pick_y:=0.0 drop_x:=4.0 drop_y:=2.0
 
-### Actuators Settings
+# Then, while it hovers at home, send another job [pick_x, pick_y, drop_x, drop_y] or land
+ros2 topic pub --once /mission_coords std_msgs/msg/Float64MultiArray "{data: [1.0, 1.0, 3.0, 0.0]}"
+ros2 service call /land std_srvs/srv/Trigger
 
-In the Actuators Settings, we connect to the USB Cable, and performed the following:
-* Assigning up the motors with numbers along with their respective directions
-* Assigning **RC AUX 1** to the respective channel for proper functioning of the attached Gripper
+# Dynamic waypoints: z of 0.2 or less means "fly there and land"
+ros2 topic pub --once /add_waypoint geometry_msgs/msg/Point "{x: 5.0, y: 2.0, z: 4.0}"
+ros2 service call /clear_waypoints std_srvs/srv/Trigger
 
-# Simulation
+# GPS waypoints: altitude is metres above the takeoff point, not above sea level
+ros2 topic pub --once /add_global_waypoint sensor_msgs/msg/NavSatFix "{latitude: 28.5451, longitude: 77.1928, altitude: 5.0}"
+```
 
-The softwares required:
-* Gazebo Classic
-* PX4 Autopilot
+## Flying the real drone
 
-1. Installations
-* Gazebo Classic
+> **Test in simulation first, and check these with the propellers off:**
+> - **Gripper direction.** `gripper_closed` and `gripper_open` in `missions.yaml` must match your servo. The C++ gripper test uses the opposite direction (+1 opens), so one of the two is wrong for your hardware.
+> - **Pilot takeover.** Moving the mode switch must take control away from the mission.
 
-* sudo apt install aptitude
+Set `fcu_url` to your connection, and leave `auto_arm` off:
 
-* sudo apt install gazebo libgazebo11-dev
+```bash
+ros2 launch delivery_drone waypoint_mission.launch.py fcu_url:=/dev/ttyACM0:57600
+```
 
-* PX4-Autopilot
+1. Start the mission **before** arming, so it can record the takeoff point.
+2. Arm and select OFFBOARD to begin.
+3. To take over at any time, select another flight mode. The mission pauses and does not fight you.
+4. Select OFFBOARD again to resume from where the drone is.
 
-* git clone https://github.com/PX4/PX4-Autopilot.git --recursive
+Once the drone disarms, the mission is over and never re-arms. Restart it to fly again.
 
-* bash ./PX4-Autopilot/Tools/setup/ubuntu.sh
+The altitude test is different: **it arms the drone as soon as it starts.**
 
-2. Restart the computer.
+```bash
+ros2 launch delivery_drone_cpp altitude_hold.launch.py target_altitude:=5.0 hold_time:=10.0
+```
 
-3. Running Simulations
+## Vision and MAVLink tools
 
-* go the px4 directory
-* cd PX4-Autopilot
-* terminal command for default model:
-* make px4_sitl gazebo-classic
-* terminal command for certain model:
-* make px4_sitl gazebo-classic_custom
+These don't need ROS. Install their packages, then run them from the top folder of this repository:
 
-4. File Structure
+```bash
+pip install -r requirements.txt
 
-* A custom model folder Tools/simulation/gazebo-classic/sitl/models/custom_model
+python3 -m vision.camera_check                  # does the camera work?
+python3 -m vision.detect_markers                # show marker IDs
+python3 -m vision.capture_calibration_images    # photograph the ChArUco board
+python3 -m vision.calibrate_camera              # writes fisheye_calib.npz
+python3 -m vision.marker_pose_live              # show the marker's position
 
-* custom model should have
-Meshes folder
-custom_model.sdf
-model.config
+python3 -m mavlink_tools.altitude_test          # climb, hold, land
+python3 -m mavlink_tools.delivery_mission       # GPS mission + precision landing
+```
 
-* Meshes folder should have
+The MAVLink tools connect to the simulator unless you give a port, for example `/dev/ttyUSB0 57600`. Every tool has `--help`. See [precision landing](docs/precision_landing.md) before using `delivery_mission`.
 
-custom_model.stl
-propeller cw.dae
-propeller ccw.dae
+## Tests
 
-**REMARKS :**
+None of these need a drone or simulator:
 
-* It is suggested to modify the default models rather than making everything from scratch.
+```bash
+python3 -m pytest tests                              # vision and MAVLink
+python3 -m pytest ros2_ws/src/delivery_drone/test    # missions, after sourcing the workspace
+```
 
-* sdf files cannot be easily generated from some tools => modify the parameters in a default .sdf
-
-* Or use a .jinja template just in case you need to make a .sdf
-
-* moving parts must be stored as dae.
-
-* .stl for the visuals
-
-* .sdf for the data required for the simulations
-
-# ROS2 Humble and Teleop
-
-1. Installing ROS2 from ROS documentation of debian packages(recommended)
-* ROS2 Humble
-* Test basic ros2
-* ros2 run demo_nodes_cpp talker
-2. Clean insatllation of Micro XRCE-DDS agent (Creates a Bridge between PX4 and ROS2)
-
-## Install dependencies:
-
-* sudo apt update
-* sudo apt install git cmake g++ libasio-dev libtinyxml2-dev
-
-## Create a Workspace Directory
-
-* mkdir -p ~/micrortps_ws && cd ~/micrortps_ws
-
-## Cloning from github
-
-* git clone https://github.com/eProsima/Micro-XRCE-DDS-Agent.git
-* cd Micro-XRCE-DDS-Agent
-* git submodule update-init-recursive
-
-## Build
-
-* cd ~/micrortps_ws/Micro-XRCE-DDS-Agent
-* mkdir build && cd build cmake .. -DUAGENT_USE_SYSTEM_FASTDDS=OFF -DUAGENT_USE_SYSTEM_FASTCDR=OFF
-* make -j$(nproc)
-* sudo make install
-
-## Update Library Cache
-
-* sudo ldconfig
-
-## Run using udp port
-
-* MicroXRCEAgent udp4 -p 8888
-
-3. **Setting up our own teleop ros package**
-   1. **Install teleop keyboard:** `sudo apt install ros-humble-teleop-twist-keyboard`
-   2. **Create a working directory:** `mkdir -p ~/px4_ros2_ws/src` `cd ~/px4_ros2_ws/src`
-   3. **Install px4 msgs and ros com:** `git clone https://github.com/PX4/px4_msgs.git` `git clone https://github.com/PX4/px4_ros_com.git`
-   4. **Install dependencies:** `sudo apt update` `rosdep update` `rosdep install --from-paths src --ignore-src -r -y` (run this command after changing directory to `~/px4_ros2_ws`)
-   5. **Build workspace:** `cd ~/px4_ros2_ws` `sudo apt install ros-humble-ament-lint-common` `colcon build`
-   6. **Source the setup:** `source install/setup.bash`
-   7. **Now create your custom teleop folder:** `cd ~/px4_ros2_ws/src` `ros2 pkg create teleop_px4 --build-type ament_python --dependencies rclpy geometry_msgs px4_msgs`
-   8. **Create your own python script:**
-      * `touch teleop_to_px4.py` (enter this command in `src/teleop_px4/teleop_px4` folder)
-   9. **Download `teleop_to_px4.py`, `package.xml`, `setup.py`**
-   10. **Replace the files in `px4_ros2_ws/src/teleop_px4`**
-   11. **In the `src` directory `colcon build` in order to build the new teleop packages. All Done.**
-
----
-
-4. **Running and controlling simulations**
-
-   * In terminal **Run Gazebo Simulation as usual**
-     * `cd PX4-Autopilot` `make px4_sitl gazebo-classic_iris`
-   * In another terminal **run the bridge**
-     * `MicroXRCEAgent udp4 -p 8888` the bridge must start giving info including client Id and in terminal 1, output would be like successfully created...
-   * In another terminal **run teleop_twist_keyboard**
-   * **Source the ros**
-     * `source /opt/ros/humble/setup.bash`
-     * `source ~/px4_ros2_ws/install/setup.bash`
-     * `ros2 run teleop_twist_keyboard teleop_twist_keyboard`
-   * In **yet another terminal**
-   * **source again like last step**
-     * `ros2 run teleop_px4 teleop_to_px4`
-
-5. **Bugs and solutions :**
-
-   * Don't forget to source any terminal in which you want to run ros2 commands
-   * You can add `source /opt/ros/humble/setup.bash` in your `.bashrc` if you don't want to source everytime.
-   * You can control the drone in the terminal 3, i.e. the terminal in which you opened the `teleop_twist_keyboard`
-   * If the drone doesn't arms itself after few seconds : arm manually using `commander arm` in pxh shell in terminal 1
-   * If you cannot control the drone : try `commander mode offboard` in the pxh shell in terminal 1.
-   * **Bug : poll timeout =>** Restart the simulation :(
-   * If you want to start another simulation by killing one, redo step 4 (Running and controlling ...)
-
-# Gripper Designing & Working
-
-### Working Principle:
-The gripper is based on the **Fish Fin Ray Effect**.
-
-### Structure:
-* **Outer Beams-** The flexible,continuous beams form the V-shaped overall outline of the gripper's fins.
-* **Internal Ribs-** The thin ribs inside the fins connect the front and back beams.
-* **Intersection Joints-** The joints at the intersection of beams and ribs control and support bending of gripping upon contact with parcel.
-
-### Concept:
-The fins of the gripper are made up of a material called **Thermoplastic Polyurethane(TPU)** wrap around the parcel upon contact, by effective deformation, and hence accomodating fragile objects of various shapes and sizes.
-
+To try a launch file without PX4, use the [fake vehicle](ros2_ws/src/delivery_drone/test/fake_mavros.py).

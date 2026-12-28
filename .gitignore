@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# ROS 2 build output
+build/
+install/
+log/
+
+# Camera calibration output
+/calib_images/
+/fisheye_calib.npz
+
+# Editors
+.vscode/
+.idea/

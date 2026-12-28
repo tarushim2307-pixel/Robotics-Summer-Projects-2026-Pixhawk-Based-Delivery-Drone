@@ -1,0 +1,6 @@
+# For mavlink_tools and vision. The ROS 2 packages use rosdep instead.
+numpy
+opencv-contrib-python>=4.7
+pymavlink
+pyserial
+pytest

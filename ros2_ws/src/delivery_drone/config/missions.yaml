@@ -1,0 +1,58 @@
+# Mission settings. Distances are metres relative to the takeoff point
+# (x east, y north), and speeds are m/s.
+# Launch arguments such as pick_x or marker_x override the values here.
+
+waypoint_mission:
+  ros__parameters:
+    xy_speed: 1.0
+    climb_speed: 0.6
+    descent_speed: 0.35
+    tolerance: 0.2
+    # x, y, z triples
+    waypoints: [0.0, 0.0, 5.0,
+                5.0, 0.0, 5.0,
+                5.0, 5.0, 5.0,
+                0.0, 5.0, 5.0,
+                0.0, 0.0, 5.0]
+
+dynamic_waypoints:
+  ros__parameters:
+    xy_speed: 1.0
+    climb_speed: 0.6
+    descent_speed: 0.35
+    hover_altitude: 2.0
+    cruise_altitude: 5.0     # used by "land here" waypoints until one sets an altitude
+    tolerance: 0.25
+
+global_waypoints:
+  ros__parameters:
+    xy_speed: 1.0
+    climb_speed: 0.6
+    descent_speed: 0.35
+    hover_altitude: 2.0
+    cruise_altitude: 5.0
+    tolerance: 0.25
+    max_distance: 500.0      # reject GPS waypoints farther away than this
+
+pick_and_place:
+  ros__parameters:
+    xy_speed: 0.8
+    climb_speed: 0.6
+    descent_speed: 0.35
+    cruise_altitude: 2.0
+    pick_altitude: 0.22
+    drop_altitude: 0.25
+    settle_time: 2.0         # seconds to hold still before using the gripper
+    gripper_closed: 1.0      # AUX output, -1 to 1. Check against your servo!
+    gripper_open: -1.0
+
+aruco_spiral_search:
+  ros__parameters:
+    xy_speed: 1.0
+    climb_speed: 1.0
+    descent_speed: 0.6
+    cruise_altitude: 5.0
+    search_altitude: 2.0
+    loop_spacing: 1.2        # distance between spiral arms
+    max_radius: 5.0
+    spiral_speed: 0.5
